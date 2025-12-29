@@ -117,6 +117,11 @@ class ModularAssistiveDrivingSystem:
       self.lateral_mismatch_counter += 1
 
   def update_events(self, CS: structs.CarState):
+    # pause on wrongGear at any speed, even with cruise engaged
+    if self.enabled and self.events.has(EventName.wrongGear):
+      self.replace_event(EventName.wrongGear, EventNameSP.silentWrongGear)
+      self.transition_paused_state()
+
     if not self.selfdrive.enabled and self.enabled:
       if CS.standstill:
         if self.events.has(EventName.doorOpen):
@@ -125,9 +130,6 @@ class ModularAssistiveDrivingSystem:
         if self.events.has(EventName.seatbeltNotLatched):
           self.replace_event(EventName.seatbeltNotLatched, EventNameSP.silentSeatbeltNotLatched)
           self.transition_paused_state()
-      if self.events.has(EventName.wrongGear) and (CS.vEgo < 2.5 or CS.gearShifter == GearShifter.reverse):
-        self.replace_event(EventName.wrongGear, EventNameSP.silentWrongGear)
-        self.transition_paused_state()
       if self.events.has(EventName.reverseGear):
         self.replace_event(EventName.reverseGear, EventNameSP.silentReverseGear)
         self.transition_paused_state()
