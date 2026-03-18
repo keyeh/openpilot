@@ -17,10 +17,11 @@ from openpilot.selfdrive.ui.sunnypilot.ui_state import DeviceSP
 BACKLIGHT_MIN = 30
 MICI_FLOOR, TIZI_FLOOR = BACKLIGHT_MIN * 0.6, BACKLIGHT_MIN  # upstream's BRIGHTNESS_MIN per device
 AlertSize = log.SelfdriveState.AlertSize
+AlertStatus = log.SelfdriveState.AlertStatus
 
 
-def state(setting: int, alert=AlertSize.none, timer: int = 0):
-  ss = log.SelfdriveState.new_message(alertSize=alert)
+def state(setting: int, alert=AlertSize.none, timer: int = 0, status=AlertStatus.userPrompt):
+  ss = log.SelfdriveState.new_message(alertSize=alert, alertStatus=status)
   return SimpleNamespace(started=True, onroad_brightness=setting, onroad_brightness_timer=timer, sm={'selfdriveState': ss})
 
 
@@ -48,6 +49,10 @@ class TestOnroadBrightness(OpenpilotTestCase):
     alert = DeviceSP.set_onroad_brightness(state(setting, AlertSize.full), True, 10.0, floor, BACKLIGHT_MIN)
     assert quiet < floor
     assert alert == floor
+
+  def test_normal_alert_keeps_the_screen_off(self):
+    s = state(OnroadBrightness.SCREEN_OFF, AlertSize.small, status=AlertStatus.normal)
+    assert DeviceSP.set_onroad_brightness(s, True, 50.0, TIZI_FLOOR, BACKLIGHT_MIN) == 0.0
 
   def test_alert_keeps_a_brighter_auto_level(self):
     assert DeviceSP.set_onroad_brightness(state(manual(5), AlertSize.small), True, 70.0, MICI_FLOOR, BACKLIGHT_MIN) == 70.0
