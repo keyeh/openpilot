@@ -19,6 +19,7 @@ from openpilot.system.ui.sunnypilot.widgets.screen_saver import ScreenSaverSP
 
 OpenpilotState = log.SelfdriveState.OpenpilotState
 MADSState = custom.ModularAssistiveDrivingSystem.ModularAssistiveDrivingSystemState
+AlertStatus = log.SelfdriveState.AlertStatus
 
 ONROAD_BRIGHTNESS_TIMER_PAUSED = -1
 
@@ -85,7 +86,7 @@ class UIStateSP:
     if not _ui_state.received_since_started("carState"):
       return
 
-    has_alert = _ui_state.started and self.onroad_brightness != OnroadBrightness.AUTO and alert is not None
+    has_alert = _ui_state.started and self.onroad_brightness != OnroadBrightness.AUTO and alert is not None and alert.status != AlertStatus.normal
 
     self.update_onroad_brightness(has_alert)
     if has_alert:
@@ -288,11 +289,12 @@ class DeviceSP:
   @staticmethod
   def set_onroad_brightness(_ui_state, awake: bool, cur_brightness: float, auto_floor: float, backlight_min: float) -> float:
     """The onroad brightness setting applied to the auto brightness. auto_floor is upstream's own lowest
-    auto level: an alert never shows darker than that, whatever the setting or the timer."""
+    auto level: an abnormal alert never shows darker than that, whatever the setting or the timer."""
     if not awake or not _ui_state.started:
       return cur_brightness
 
-    if _ui_state.sm['selfdriveState'].alertSize != log.SelfdriveState.AlertSize.none:
+    ss = _ui_state.sm['selfdriveState']
+    if ss.alertSize != log.SelfdriveState.AlertSize.none and ss.alertStatus != AlertStatus.normal:
       return max(auto_floor, cur_brightness)
 
     if _ui_state.onroad_brightness_timer != 0:
