@@ -449,6 +449,10 @@ def main() -> None:
         updater.set_params(False, update_failed_count, exception)
 
         if not system_time_valid() or first_run:
+          if not system_time_valid():
+            params.put("UpdaterState", "syncing time...", block=True)
+            if AGNOS and wait_helper.user_request != UserRequest.NONE:
+              subprocess.run(["sudo", "systemctl", "--no-block", "restart", "systemd-timesyncd"], check=False)
           first_run = False
           wait_helper.sleep(60)
           continue

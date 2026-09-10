@@ -109,7 +109,7 @@ class SoftwareLayout(Widget):
     if updater_state != "idle":
       # Updater responded
       self._waiting_for_updater = False
-      self._download_btn.action_item.set_enabled(False)
+      self._download_btn.action_item.set_enabled(updater_state == "syncing time...")  # tap to retry
       # Use the mapping, with a fallback to the original state string
       display_text = STATE_TO_DISPLAY_TEXT.get(updater_state, updater_state)
       self._download_btn.action_item.set_value(display_text)
