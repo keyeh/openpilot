@@ -34,7 +34,7 @@ HEADER_GAP = 40  # header bottom -> plot top (separate from CONTENT_MARGIN_Y, wh
 CHART_LINE_THICKNESS = 7  # gridlines/minmax line use a hardcoded 2px instead
 GRID_COLOR = rl.Color(255, 255, 255, 60)
 LABEL_FONT_SIZE = 36  # shared by every small label in the overlay (ticks, gridlines, axis, etc.)
-MINMAX_LINE_COLOR = rl.Color(255, 255, 255, 130)
+MAX_LINE_COLOR = rl.Color(255, 255, 255, 130)
 THRESHOLD_LABEL_GAP = 20  # chart is narrowed to reserve this + the widest WARM/HOT/OVER label, so the label can't overlap the gridline
 
 # Left column: gauge bar + readout, left-aligned at CONTENT_MARGIN_X. The bar's width is derived at render time to match the readout's width, so there's no dead space before the chart.
@@ -53,10 +53,6 @@ REGION_TILE_HEIGHT = 130
 REGION_TILE_LABEL_FONT_SIZE = 28
 REGION_TILE_VALUE_FONT_SIZE = 44
 REGION_TILES_MARGIN_TOP = 80  # minimum gap above the tiles; they're bottom-anchored, so the actual gap grows if the readout needs more room (see _render)
-
-# Rate-of-change stat, leftmost in the region-tile row (see _draw_rate_stat)
-RATE_WINDOW_S = 5.0  # smooths over the last few seconds so one noisy sample doesn't swing the reading
-RATE_STEADY_THRESHOLD_C_S = 0.1  # magnitude below this reads as "steady" rather than rising/falling
 
 # Chart time axis
 TIME_TICK_INTERVALS_S = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800)  # candidates; _draw_time_labels() picks the smallest keeping tick count <= TIME_TICK_MAX_COUNT

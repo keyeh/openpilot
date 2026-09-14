@@ -32,9 +32,7 @@ from openpilot.selfdrive.ui.sunnypilot.onroad.performance_constants import (
   HISTORY_MAXLEN,
   HISTORY_SAMPLE_INTERVAL_S,
   LABEL_FONT_SIZE,
-  MINMAX_LINE_COLOR,
-  RATE_STEADY_THRESHOLD_C_S,
-  RATE_WINDOW_S,
+  MAX_LINE_COLOR,
   READOUT_UNIT_GAP,
   REGION_TILE_GAP,
   REGION_TILE_HEIGHT,
@@ -76,11 +74,6 @@ def read_and_sample_trans_oil_temp(history: deque[tuple[float, float]]) -> float
   return temp
 
 
-def _is_metric() -> bool:
-  return True  # TODO: temporarily hardcoded to Celsius for testing
-  # return ui_state.is_metric
-
-
 def _split_at_thresholds(t0: float, v0: float, t1: float, v1: float) -> list[tuple[tuple[float, float], tuple[float, float]]]:
   """Split a (t0,v0)->(t1,v1) segment at every threshold it crosses, so each sub-segment maps to one region."""
   crossings = []
@@ -104,19 +97,6 @@ def _format_duration(seconds: float) -> str:
   if minutes:
     return f"{minutes}m {secs}s"
   return f"{secs}s"
-
-
-def _compute_rate(samples: list[tuple[float, float]]) -> float | None:
-  """°C/s over the last RATE_WINDOW_S of history, or the whole buffer if it's shorter than that."""
-  if len(samples) < 2:
-    return None
-  latest_t, latest_v = samples[-1]
-  window_start = latest_t - RATE_WINDOW_S
-  ref_t, ref_v = next(((t, v) for t, v in samples if t >= window_start), samples[0])
-  dt = latest_t - ref_t
-  if dt <= 0:
-    return None
-  return (latest_v - ref_v) / dt
 
 
 def _format_tick_offset(offset_s: int) -> str:
@@ -147,13 +127,6 @@ def _max_text_width(font: rl.Font, texts: Iterable[str], font_size: int) -> floa
   return max(measure_text_cached(font, text, font_size).x for text in texts)
 
 
-def _max_font_size_to_fit(font: rl.Font, text: str, max_width: float, max_height: float, reference_size: int = 100) -> int:
-  """Largest font size for `text` that still fits within max_width/max_height, since text size scales linearly with font size."""
-  reference = measure_text_cached(font, text, reference_size)
-  scale = min(max_width / reference.x, max_height / reference.y)
-  return int(reference_size * scale)
-
-
 def _ink_top_offset(font: rl.Font, text: str, font_size: int) -> float:
   """Vertical distance from a draw_text_ex origin down to the text's topmost ink pixel.
 
@@ -171,9 +144,10 @@ def _text_item(font: rl.Font, text: str, font_size: int, color: rl.Color) -> _Te
   return _TextItem(font, text, measure_text_cached(font, text, font_size), font_size, color)
 
 
-def _draw_centered_stack(items: list[_TextItem], center_x: float, top_y: float, gap: float = 0) -> None:
-  """Draw texts stacked vertically, each horizontally centered on center_x."""
-  y = top_y
+def _draw_centered_stack(items: list[_TextItem], center_x: float, center_y: float, gap: float = 0) -> None:
+  """Draw texts stacked vertically, each horizontally centered on center_x and the stack vertically centered on center_y."""
+  block_height = sum(item.size.y for item in items) + gap * (len(items) - 1)
+  y = center_y - block_height / 2
   for item in items:
     rl.draw_text_ex(item.font, item.text, rl.Vector2(center_x - item.size.x / 2, y), item.font_size, 0, item.color)
     y += item.size.y + gap
@@ -207,7 +181,7 @@ class PerformanceRenderer(Widget):
       self._tile_rect = rl.Rectangle(0, 0, 0, 0)
       return
 
-    value, unit = _convert_temp(self.trans_oil_temp, _is_metric())
+    value, unit = _convert_temp(self.trans_oil_temp, ui_state.is_metric)
     color = get_color_for_temp(self.trans_oil_temp)
 
     items = [
@@ -219,18 +193,18 @@ class PerformanceRenderer(Widget):
 
     block_width = max(value_width, *(item.size.x for item in items))
     block_height = sum(item.size.y for item in items)
-    block_y = rect.y + rect.height / 2 - block_height / 2
+    center_y = rect.y + rect.height / 2
 
     tile_rect = rl.Rectangle(
       rect.x + TILE_LEFT_MARGIN - TILE_PADDING,
-      block_y - TILE_PADDING,
+      center_y - block_height / 2 - TILE_PADDING,
       block_width + TILE_PADDING * 2,
       block_height + TILE_PADDING * 2,
     )
     _draw_rounded_tile(tile_rect, TILE_BG_COLOR, color)
     self._tile_rect = tile_rect
 
-    _draw_centered_stack(items, rect.x + TILE_LEFT_MARGIN + block_width / 2, block_y)
+    _draw_centered_stack(items, rect.x + TILE_LEFT_MARGIN + block_width / 2, center_y)
 
 
 class PerformanceGraph(Widget):
@@ -257,7 +231,7 @@ class PerformanceGraph(Widget):
   def _render(self, rect: rl.Rectangle) -> None:
     rl.draw_rectangle_rec(rect, TILE_BG_COLOR)
 
-    is_metric = _is_metric()
+    is_metric = ui_state.is_metric
 
     live_temp = read_and_sample_trans_oil_temp(self._history)
     samples = list(self._history)
@@ -281,7 +255,7 @@ class PerformanceGraph(Widget):
     unit_width = _max_text_width(self._font_label, ("°C", "°F"), FONT_SIZES.current_speed // 2)
     readout_width = value_width + READOUT_UNIT_GAP + unit_width
 
-    tick_label_width = _max_text_width(self._font_label, (f"{t:.0f}°" for t in GAUGE_TICK_VALUES), LABEL_FONT_SIZE)
+    tick_label_width = _max_text_width(self._font_label, (f"{_convert_temp(t, is_metric)[0]:.0f}°" for t in GAUGE_TICK_VALUES), LABEL_FONT_SIZE)
     gauge_width = readout_width - GAUGE_COLUMN_GAP - tick_label_width
 
     # Chart is narrowed to reserve a column for the threshold labels, so they can't overlap the gridlines.
@@ -292,7 +266,7 @@ class PerformanceGraph(Widget):
     graph_width = rect.x + rect.width - CONTENT_MARGIN_X - THRESHOLD_LABEL_GAP - region_label_width - graph_x
     graph_rect = rl.Rectangle(graph_x, plot_y, graph_width, plot_h)
 
-    self._draw_gauge(gauge_rect, to_y, live_temp, tick_label_width)
+    self._draw_gauge(gauge_rect, to_y, live_temp, tick_label_width, is_metric)
 
     readout_rect = rl.Rectangle(content_x, gauge_rect.y + gauge_rect.height, readout_width, rect.y + rect.height - (gauge_rect.y + gauge_rect.height))
     self._draw_readout(readout_rect, live_temp, is_metric)
@@ -317,10 +291,10 @@ class PerformanceGraph(Widget):
         durations[region] += tb - ta
       prev_t, prev_v = t, v
 
-    self._draw_minmax_line(graph_rect, to_y, max(v for _, v in samples), "MAX", is_metric)
+    self._draw_max_line(graph_rect, to_y, max(v for _, v in samples), is_metric)
 
     self._draw_time_labels(graph_rect, to_x, samples[0][0], samples[-1][0])
-    self._draw_region_tiles(rect, graph_rect, durations, _compute_rate(samples))
+    self._draw_region_tiles(rect, graph_rect, durations)
 
   def _draw_header(self, rect: rl.Rectangle, content_x: float) -> float:
     """Returns the y just below the title, so the plot can start a fixed gap below it regardless of font metrics."""
@@ -330,7 +304,7 @@ class PerformanceGraph(Widget):
     rl.draw_text_ex(self._font_title, title, origin, FONT_SIZES.speed_unit, 0, COLORS.WHITE)
     return origin.y + size.y
 
-  def _draw_gauge(self, rect: rl.Rectangle, to_y, live_temp: float, tick_label_width: float) -> None:
+  def _draw_gauge(self, rect: rl.Rectangle, to_y, live_temp: float, tick_label_width: float, is_metric: bool) -> None:
     """`rect` shares plot_y/plot_h with the chart's graph_rect, so to_y(temp) lands on the same pixel row in both.
 
     The bar is drawn BORDER_THICKNESS narrower than `rect`: draw_rectangle_rounded_lines_ex's stroke bleeds
@@ -351,7 +325,8 @@ class PerformanceGraph(Widget):
 
     tick_label_right = rect.x + rect.width + GAUGE_COLUMN_GAP + tick_label_width
     for temp in GAUGE_TICK_VALUES:
-      self._draw_label_at_y(f"{temp:.0f}°", tick_label_right, to_y(temp), COLORS.GREY, right_align=True)
+      display_temp, _ = _convert_temp(temp, is_metric)
+      self._draw_label_at_y(f"{display_temp:.0f}°", tick_label_right, to_y(temp), COLORS.GREY, right_align=True)
 
   def _draw_readout(self, rect: rl.Rectangle, live_temp: float, is_metric: bool) -> None:
     """`rect` spans gauge-bottom to screen-bottom; the value is bottom-anchored CONTENT_MARGIN_Y above rect's bottom to match the region tiles' margin."""
@@ -384,17 +359,17 @@ class PerformanceGraph(Widget):
     rl.draw_line_ex(rl.Vector2(graph_rect.x, y), rl.Vector2(graph_rect.x + graph_rect.width, y), 2, GRID_COLOR)
     self._draw_label_at_y(label, graph_rect.x + graph_rect.width + THRESHOLD_LABEL_GAP, y, GRID_COLOR)
 
-  def _draw_minmax_line(self, graph_rect: rl.Rectangle, to_y, value: float, tag: str, is_metric: bool) -> None:
+  def _draw_max_line(self, graph_rect: rl.Rectangle, to_y, value: float, is_metric: bool) -> None:
     y = to_y(value)
-    rl.draw_line_ex(rl.Vector2(graph_rect.x, y), rl.Vector2(graph_rect.x + graph_rect.width, y), 2, MINMAX_LINE_COLOR)
+    rl.draw_line_ex(rl.Vector2(graph_rect.x, y), rl.Vector2(graph_rect.x + graph_rect.width, y), 2, MAX_LINE_COLOR)
 
     display_value, unit = _convert_temp(value, is_metric)
-    text = f"{tag} {display_value:.0f}°{unit}"
+    text = f"MAX {display_value:.0f}°{unit}"
     text_size = measure_text_cached(self._font_label, text, LABEL_FONT_SIZE)
     label_y = y - text_size.y - 6
     if label_y < graph_rect.y:  # drop below the line instead of clipping above the graph
       label_y = y + 6
-    rl.draw_text_ex(self._font_label, text, rl.Vector2(graph_rect.x, label_y), LABEL_FONT_SIZE, 0, MINMAX_LINE_COLOR)
+    rl.draw_text_ex(self._font_label, text, rl.Vector2(graph_rect.x, label_y), LABEL_FONT_SIZE, 0, MAX_LINE_COLOR)
 
   def _draw_time_labels(self, graph_rect: rl.Rectangle, to_x, t0: float, t1: float) -> None:
     tick_top = graph_rect.y + graph_rect.height
@@ -415,42 +390,21 @@ class PerformanceGraph(Widget):
       text_x = min(max(x - text_width / 2, graph_rect.x), graph_rect.x + graph_rect.width - text_width)
       rl.draw_text_ex(self._font_label, text, rl.Vector2(text_x, label_y), LABEL_FONT_SIZE, 0, COLORS.GREY)
 
-  def _draw_region_tiles(self, rect: rl.Rectangle, graph_rect: rl.Rectangle, durations: dict[str, float], rate: float | None) -> None:
+  def _draw_region_tiles(self, rect: rl.Rectangle, graph_rect: rl.Rectangle, durations: dict[str, float]) -> None:
     """Bottom-anchored CONTENT_MARGIN_Y above rect's bottom edge to match the readout's margin."""
     tile_y = rect.y + rect.height - CONTENT_MARGIN_Y - REGION_TILE_HEIGHT
-    tile_count = len(REGION_ORDER) + 1  # +1 for the rate-of-change slot, leftmost in the row
+    tile_count = len(REGION_ORDER)
     tile_width = (graph_rect.width - REGION_TILE_GAP * (tile_count - 1)) / tile_count
 
     def tile_rect_at(i: int) -> rl.Rectangle:
       return rl.Rectangle(graph_rect.x + i * (tile_width + REGION_TILE_GAP), tile_y, tile_width, REGION_TILE_HEIGHT)
 
-    self._draw_rate_stat(tile_rect_at(0), rate)
-
     for i, region in enumerate(REGION_ORDER):
-      tile_rect = tile_rect_at(i + 1)
+      tile_rect = tile_rect_at(i)
       has_time = durations[region] > 0
       color = REGION_COLORS[region] if has_time else COLORS.GREY
       value_text = _format_duration(durations[region]) if has_time else "-"
       self._draw_stat_tile(tile_rect, tr(region), value_text, color)
-
-  def _draw_rate_stat(self, tile_rect: rl.Rectangle, rate: float | None) -> None:
-    """Plain text, no tile background/label like its neighbors - a live instantaneous stat, not a session duration."""
-    if rate is None:
-      color, text = COLORS.GREY, "-"
-    else:
-      if rate > RATE_STEADY_THRESHOLD_C_S:
-        color = REGION_COLORS["HOT"]
-      elif rate < -RATE_STEADY_THRESHOLD_C_S:
-        color = REGION_COLORS["COLD"]
-      else:
-        color = COLORS.WHITE_TRANSLUCENT
-      text = f"{rate:+.1f}°/s"
-
-    padding = 8  # small breathing room so the text doesn't touch the neighboring tile or the row's edges
-    font_size = _max_font_size_to_fit(self._font_title, text, tile_rect.width - padding * 2, tile_rect.height - padding * 2)
-    text_size = measure_text_cached(self._font_title, text, font_size)
-    origin = rl.Vector2(tile_rect.x + tile_rect.width / 2 - text_size.x / 2, tile_rect.y + tile_rect.height / 2 - text_size.y / 2)
-    rl.draw_text_ex(self._font_title, text, origin, font_size, 0, color)
 
   def _draw_stat_tile(self, tile_rect: rl.Rectangle, label: str, value_text: str, color: rl.Color) -> None:
     _draw_rounded_tile(tile_rect, rl.Color(255, 255, 255, 18), rl.Color(color.r, color.g, color.b, 130), border_thickness=2)
@@ -459,10 +413,7 @@ class PerformanceGraph(Widget):
       _text_item(self._font_label, label, REGION_TILE_LABEL_FONT_SIZE, COLORS.GREY),
       _text_item(self._font_title, value_text, REGION_TILE_VALUE_FONT_SIZE, color),
     ]
-    block_height = sum(item.size.y for item in items) + 8
-    block_y = tile_rect.y + tile_rect.height / 2 - block_height / 2
-
-    _draw_centered_stack(items, tile_rect.x + tile_rect.width / 2, block_y, gap=8)
+    _draw_centered_stack(items, tile_rect.x + tile_rect.width / 2, tile_rect.y + tile_rect.height / 2, gap=8)
 
   def _draw_centered_text(self, rect: rl.Rectangle, text: str) -> None:
     size = measure_text_cached(self._font_label, text, LABEL_FONT_SIZE)
