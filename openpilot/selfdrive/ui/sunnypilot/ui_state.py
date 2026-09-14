@@ -13,6 +13,7 @@ from opendbc.sunnypilot.car.interfaces import has_bsm
 from openpilot.common.params import Params
 from openpilot.selfdrive.ui.sunnypilot.layouts.settings.display import OnroadBrightness
 from openpilot.sunnypilot.models.helpers import ACTIVE_BUNDLE_KEYS, get_active_source
+from openpilot.selfdrive.ui.sunnypilot.onroad.performance_constants import TRANS_HOT_TEMP_C
 from openpilot.sunnypilot.sunnylink.sunnylink_state import SunnylinkState
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.sunnypilot.widgets.screen_saver import ScreenSaverSP
@@ -75,6 +76,7 @@ class UIStateSP:
     self.custom_torque_params: bool = False
     self.torque_override_enabled: bool = False
     self._sp_initialized: bool = False
+    self.performance_graph_active: bool = False
 
   def update(self) -> None:
     if self.sunnylink_enabled:
@@ -87,13 +89,16 @@ class UIStateSP:
       return
 
     has_alert = _ui_state.started and self.onroad_brightness != OnroadBrightness.AUTO and alert is not None and alert.status != AlertStatus.normal
+    trans_oil_temp = _ui_state.sm["carStateSP"].transOilTemp
+    is_abnormal_temp = _ui_state.started and trans_oil_temp >= TRANS_HOT_TEMP_C
+    keep_awake = has_alert or is_abnormal_temp or self.performance_graph_active
 
-    self.update_onroad_brightness(has_alert)
-    if has_alert:
+    self.update_onroad_brightness(keep_awake)
+    if keep_awake:
       self.reset_onroad_sleep_timer()
 
-  def update_onroad_brightness(self, has_alert: bool) -> None:
-    if has_alert:
+  def update_onroad_brightness(self, keep_awake: bool) -> None:
+    if keep_awake:
       return
 
     if self.onroad_brightness_timer > 0:
