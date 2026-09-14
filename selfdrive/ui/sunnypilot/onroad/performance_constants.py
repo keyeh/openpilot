@@ -55,5 +55,5 @@ REGION_TILE_VALUE_FONT_SIZE = 44
 REGION_TILES_MARGIN_TOP = 80  # minimum gap above the tiles; they're bottom-anchored, so the actual gap grows if the readout needs more room (see _render)
 
 # Chart time axis
-TIME_TICK_INTERVALS_S = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800)  # candidates; _draw_time_labels() picks the smallest keeping tick count <= TIME_TICK_MAX_COUNT
+TIME_TICK_INTERVALS_S = (1, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800)  # candidates; _draw_time_labels() picks the smallest keeping tick count <= TIME_TICK_MAX_COUNT
 TIME_TICK_MAX_COUNT = 6

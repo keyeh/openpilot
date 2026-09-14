@@ -317,7 +317,7 @@ class PerformanceGraph(Widget):
     if not math.isnan(live_temp):
       fill_top = to_y(min(max(live_temp, TRANS_ROOM_TEMP_C), TRANS_OVER_TEMP_C))
       fill_height = bar_rect.y + bar_rect.height - fill_top
-      rl.begin_scissor_mode(int(bar_rect.x), int(fill_top), int(bar_rect.width), int(fill_height) + 1)
+      rl.begin_scissor_mode(int(rect.x) - 1, int(fill_top), int(rect.width) + 2, int(fill_height) + 1)
       rl.draw_rectangle_rounded(bar_rect, ROUNDNESS, 10, get_color_for_temp(live_temp))
       rl.end_scissor_mode()
 
