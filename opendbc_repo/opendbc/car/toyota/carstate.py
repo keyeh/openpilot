@@ -45,7 +45,7 @@ class CarState(CarStateBase, CarStateExt):
     self.accurate_steer_angle_seen = False
     self.angle_offset = FirstOrderFilter(None, 60.0, DT_CTRL, initialized=False)
 
-    self.lkas_button = 0
+    self.lkas_button = False
     self.distance_button = 0
 
     self.pcm_follow_distance = 0
@@ -190,10 +190,10 @@ class CarState(CarStateBase, CarStateExt):
     if self.CP.flags & ToyotaFlags.TSS2:
       # lkas button is wired to the camera
       prev_lkas_button = self.lkas_button
-      self.lkas_button = cp_cam.vl["LKAS_HUD"]["LDA_ON_MESSAGE"]
+      self.lkas_button = cp_cam.vl["LKAS_HUD"]["LKAS_STATUS"] != 0
 
-      # Cycles between 1 and 2 when pressing the button, then rests back at 0 after ~3s
-      if self.lkas_button != 0 and self.lkas_button != prev_lkas_button:
+      # Camera flips LKAS_STATUS between zero and nonzero on each press
+      if self.lkas_button != prev_lkas_button:
         buttonEvents.extend(create_button_events(1, 0, {1: ButtonType.lkas}) +
                             create_button_events(0, 1, {1: ButtonType.lkas}))
 

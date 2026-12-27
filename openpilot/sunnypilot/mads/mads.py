@@ -33,6 +33,7 @@ class ModularAssistiveDrivingSystem:
     self.enabled = False
     self.active = False
     self.available = False
+    self.button_paused = False
     self.lateral_mismatch_counter = 0
     self.allow_always = False
     self.no_main_cruise = False
@@ -69,6 +70,9 @@ class ModularAssistiveDrivingSystem:
     return False
 
   def should_silent_lkas_enable(self, CS: structs.CarState) -> bool:
+    if self.button_paused:
+      return False
+
     if self.steering_mode_on_brake == MadsSteeringModeOnBrake.PAUSE and (CS.brakePressed or CS.regenBraking or self.pedal_pressed_non_gas_pressed(CS)):
       return False
 
@@ -117,6 +121,9 @@ class ModularAssistiveDrivingSystem:
       self.lateral_mismatch_counter += 1
 
   def update_events(self, CS: structs.CarState):
+    if not self.enabled:
+      self.button_paused = False
+
     # pause on wrongGear at any speed, even with cruise engaged
     if self.enabled and self.events.has(EventName.wrongGear):
       self.replace_event(EventName.wrongGear, EventNameSP.silentWrongGear)
@@ -175,10 +182,10 @@ class ModularAssistiveDrivingSystem:
           self.events_sp.add(EventNameSP.manualLongitudinalRequired)
       if be.type == ButtonType.lkas and be.pressed and (CS.cruiseState.available or self.allow_always):
         if self.enabled:
-          if self.selfdrive.enabled:
-            self.events_sp.add(EventNameSP.manualSteeringRequired)
-          else:
-            self.events_sp.add(EventNameSP.lkasDisable)
+          # pause instead of disable, so panda keeps lateral allowed and the next press can resume
+          self.button_paused = not self.button_paused
+          if self.button_paused:
+            self.transition_paused_state()
         else:
           self.events_sp.add(EventNameSP.lkasEnable)
 
