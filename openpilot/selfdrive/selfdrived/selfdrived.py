@@ -632,6 +632,7 @@ class SelfdriveD:
     mads.enabled = self.mads.enabled
     mads.active = self.mads.active
     mads.available = self.mads.enabled_toggle
+    mads.buttonPaused = self.mads.button_paused
 
     icbm = ss_sp.intelligentCruiseButtonManagement
     icbm.state = self.icbm.state

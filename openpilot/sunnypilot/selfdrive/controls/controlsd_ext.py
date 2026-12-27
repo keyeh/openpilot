@@ -98,6 +98,7 @@ class ControlsExt(ModelStateBase):
       'enabled': mads_src.enabled,
       'active': mads_src.active,
       'available': mads_src.available,
+      'buttonPaused': mads_src.buttonPaused,
     }
 
     # ICBM state

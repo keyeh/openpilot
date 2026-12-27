@@ -84,6 +84,7 @@ class ModularAssistiveDrivingSystem:
   enabled: bool = auto_field()
   active: bool = auto_field()
   available: bool = auto_field()
+  buttonPaused: bool = auto_field()
 
   class ModularAssistiveDrivingSystemState(StrEnum):
     disabled = auto()
