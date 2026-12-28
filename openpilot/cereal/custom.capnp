@@ -15,6 +15,7 @@ struct ModularAssistiveDrivingSystem {
   enabled @1 :Bool;
   active @2 :Bool;
   available @3 :Bool;
+  buttonPaused @4 :Bool;
 
   enum ModularAssistiveDrivingSystemState {
     disabled @0;
