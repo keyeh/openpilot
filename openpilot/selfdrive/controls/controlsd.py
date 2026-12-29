@@ -51,6 +51,7 @@ class Controls(ControlsExt):
     self.pm = messaging.PubMaster(['carControl', 'controlsState'] + self.pm_services_ext)
 
     self.steer_limited_by_safety = False
+    self.lanes_visible = [False, False]  # left, right
     self.curvature = 0.0
     self.desired_curvature = 0.0
 
@@ -190,8 +191,10 @@ class Controls(ControlsExt):
     hudControl.leadDistanceBars = self.sm['selfdriveState'].personality.raw + 1
     hudControl.visualAlert = self.sm['selfdriveState'].alertHudVisual
 
-    hudControl.rightLaneVisible = True
-    hudControl.leftLaneVisible = True
+    # solid above 50%, faded below 40%
+    lane_probs = list(self.sm['modelV2'].laneLineProbs)[1:3] or [0., 0.]
+    self.lanes_visible = [p > (0.4 if visible else 0.5) for p, visible in zip(lane_probs, self.lanes_visible, strict=True)]
+    hudControl.leftLaneVisible, hudControl.rightLaneVisible = self.lanes_visible
     if self.sm.valid['driverAssistance']:
       hudControl.leftLaneDepart = self.sm['driverAssistance'].leftLaneDeparture
       hudControl.rightLaneDepart = self.sm['driverAssistance'].rightLaneDeparture
