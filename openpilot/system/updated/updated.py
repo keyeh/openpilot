@@ -6,6 +6,9 @@ import datetime
 import subprocess
 import shutil
 import signal
+import socket
+import struct
+import time
 import fcntl
 import threading
 from collections import defaultdict
@@ -69,6 +72,20 @@ def write_time_to_param(params, param) -> None:
 
 def run(cmd: list[str], cwd: str | None = None) -> str:
   return subprocess.check_output(cmd, cwd=cwd, stderr=subprocess.STDOUT, encoding='utf8')
+
+
+def sync_time() -> None:
+  # ask NTP servers directly, timesyncd is slow to retry on a bad connection. by address, so no DNS
+  with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    s.settimeout(0.5)
+    while not system_time_valid():
+      try:
+        for ip in ("216.239.35.0", "162.159.200.1"):  # Google, Cloudflare
+          s.sendto(b"\x23" + bytes(47), (ip, 123))
+        t = struct.unpack("!I", s.recv(48)[40:44])[0] - 2208988800  # NTP counts from 1900
+        run(["sudo", "date", "-s", f"@{t}"])
+      except (OSError, struct.error, subprocess.CalledProcessError):
+        time.sleep(0.5)
 
 
 def set_consistent_flag(consistent: bool) -> None:
@@ -450,7 +467,11 @@ def main() -> None:
 
         if not system_time_valid() or first_run:
           first_run = False
-          wait_helper.sleep(60)
+          if system_time_valid():
+            wait_helper.sleep(60)
+          else:
+            params.put("UpdaterState", "syncing time...", block=True)
+            sync_time()
           continue
 
         update_failed_count += 1
